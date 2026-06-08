@@ -18,6 +18,28 @@ type RiveComponentProps = {
   setCanvasRef: RefCallback<HTMLCanvasElement>;
 };
 
+let hasWarnedLayoutUnsupported = false;
+
+/**
+ * Warn (once) when a Rive file uses `Fit.Layout` but the active runtime does not
+ * provide a layout engine. The `-lite` builds strip the layout engine to reduce
+ * WASM size, so `Fit.Layout` cannot reflow elements and they would otherwise
+ * silently render at the top-left of the canvas.
+ */
+function warnLayoutUnsupported() {
+  if (hasWarnedLayoutUnsupported) {
+    return;
+  }
+  hasWarnedLayoutUnsupported = true;
+  console.warn(
+    'Rive: This file uses `Fit.Layout`, but the current runtime does not ' +
+      'include the layout engine, so elements cannot be reflowed and will ' +
+      'render at the top-left of the canvas. The `-lite` runtimes ' +
+      '(e.g. @rive-app/react-canvas-lite) exclude the layout engine. Use ' +
+      '@rive-app/react-canvas to support `Fit.Layout`.'
+  );
+}
+
 function RiveComponent({
   setContainerRef,
   setCanvasRef,
@@ -86,10 +108,23 @@ export default function useRive(
     if (rive) {
       if (rive.layout && rive.layout.fit === Fit.Layout) {
         if (canvasElem) {
-          const resizeFactor = devicePixelRatio * rive.layout.layoutScaleFactor;
-          rive.devicePixelRatioUsed = devicePixelRatio;
-          rive.artboardWidth = canvasElem?.width / resizeFactor;
-          rive.artboardHeight = canvasElem?.height / resizeFactor;
+          // The layout engine lives in the WASM runtime and is stripped from the
+          // `-lite` builds. When it's unavailable, `layoutScaleFactor` is missing,
+          // which would produce a NaN resize factor and collapse elements to the
+          // top-left. Skip the reflow and warn instead of rendering incorrectly.
+          const layoutScaleFactor = rive.layout.layoutScaleFactor;
+          if (
+            typeof layoutScaleFactor === 'number' &&
+            Number.isFinite(layoutScaleFactor) &&
+            layoutScaleFactor > 0
+          ) {
+            const resizeFactor = devicePixelRatio * layoutScaleFactor;
+            rive.devicePixelRatioUsed = devicePixelRatio;
+            rive.artboardWidth = canvasElem.width / resizeFactor;
+            rive.artboardHeight = canvasElem.height / resizeFactor;
+          } else {
+            warnLayoutUnsupported();
+          }
         }
       }
 
