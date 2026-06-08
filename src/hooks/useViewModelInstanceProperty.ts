@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { ViewModelInstance, ViewModelInstanceValue } from '@rive-app/canvas';
+import { resolveViewModelInstancePath } from './viewModelInstancePropertyPath';
 
 /**
  * Base hook for all ViewModelInstance property interactions.
@@ -57,6 +58,26 @@ export function useViewModelInstanceProperty<P extends ViewModelInstanceValue, V
         optionsRef.current = options;
     }, [options]);
 
+    /**
+     * Resolves the property path against the instance and applies the
+     * type-specific getProperty accessor. Path resolution tolerates "/"
+     * characters inside nested view model names.
+     */
+    const getPropertyAtPath = useCallback(
+        (
+            instance: ViewModelInstance,
+            path: string,
+            getProperty: (vm: ViewModelInstance, path: string) => P | null
+        ): P | null => {
+            const resolved = resolveViewModelInstancePath(instance, path);
+            if (!resolved) {
+                return null;
+            }
+            return getProperty(resolved.instance, resolved.leaf);
+        },
+        []
+    );
+
     const updateProperty = useCallback(() => {
         const currentInstance = instanceRef.current;
         const currentPath = pathRef.current;
@@ -69,7 +90,7 @@ export function useViewModelInstanceProperty<P extends ViewModelInstanceValue, V
             return () => { };
         }
 
-        const prop = currentOptions.getProperty(currentInstance, currentPath);
+        const prop = getPropertyAtPath(currentInstance, currentPath, currentOptions.getProperty);
         if (prop) {
             setProperty(prop);
             setValue(currentOptions.getValue(prop));
@@ -98,7 +119,7 @@ export function useViewModelInstanceProperty<P extends ViewModelInstanceValue, V
         }
 
         return () => { };
-    }, []);
+    }, [getPropertyAtPath]);
 
     useEffect(() => {
         instanceRef.current = viewModelInstance;
@@ -138,7 +159,7 @@ export function useViewModelInstanceProperty<P extends ViewModelInstanceValue, V
             // Get a fresh property if needed
             if (instanceRef.current) {
                 try {
-                    const freshProp = optionsRef.current.getProperty(instanceRef.current, pathRef.current);
+                    const freshProp = getPropertyAtPath(instanceRef.current, pathRef.current, optionsRef.current.getProperty);
                     if (freshProp) {
                         setProperty(freshProp);
                         callback(freshProp);
@@ -154,7 +175,7 @@ export function useViewModelInstanceProperty<P extends ViewModelInstanceValue, V
                 }
             }
         },
-        [property, viewModelInstance]
+        [property, viewModelInstance, getPropertyAtPath]
     );
 
     const operations = useMemo(
