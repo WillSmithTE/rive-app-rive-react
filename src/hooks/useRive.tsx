@@ -131,7 +131,7 @@ export default function useRive(
     let r: Rive | null;
     if (rive == null) {
       const { useOffscreenRenderer } = options;
-      const { onRiveReady, ...restRiveParams } = riveParams;
+      const { onRiveReady, onLoad, ...restRiveParams } = riveParams;
       r = new Rive({
         useOffscreenRenderer,
         ...restRiveParams,
@@ -143,6 +143,12 @@ export default function useRive(
       riveRef.current = r;
       r.on(EventType.Load, () => {
         isLoaded = true;
+
+        // Call the user's onLoad with the loaded instance so it does not rely
+        // on the returned `rive` state, which is still null at this point.
+        if (onLoad) {
+          onLoad(r!);
+        }
 
         if (onRiveReady) {
           onRiveReady(r!);

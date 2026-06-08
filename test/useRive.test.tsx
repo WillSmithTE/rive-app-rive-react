@@ -77,6 +77,32 @@ describe('useRive', () => {
     expect(result.current.canvas).toBe(canvasSpy);
   });
 
+  it('calls the user supplied onLoad with the loaded rive instance', async () => {
+    const onLoad = jest.fn();
+    const params = {
+      src: 'file-src',
+      onLoad,
+    };
+
+    // @ts-ignore
+    mocked(rive.Rive).mockImplementation(() => baseRiveMock);
+
+    const canvasSpy = document.createElement('canvas');
+    const { result } = renderHook(() => useRive(params));
+
+    await act(async () => {
+      result.current.setCanvasRef(canvasSpy);
+    });
+    await waitFor(() => {
+      expect(result.current.canvas).toBe(canvasSpy);
+    });
+    await act(async () => {
+      controlledRiveloadCb();
+    });
+
+    expect(onLoad).toHaveBeenCalledWith(baseRiveMock);
+  });
+
   it('updates the bounds if the container ref is set', async () => {
     const params = {
       src: 'file-src',

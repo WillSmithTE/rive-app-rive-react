@@ -10,8 +10,14 @@ import type {
 import { ComponentProps, RefCallback } from 'react';
 
 export type UseRiveParameters =
-  | (Partial<Omit<RiveParameters, 'canvas'>> & {
+  | (Partial<Omit<RiveParameters, 'canvas' | 'onLoad'>> & {
       onRiveReady?: (rive: Rive) => void;
+      /**
+       * Called once the Rive file has loaded, with the loaded Rive instance.
+       * Use this instead of the returned `rive` state if you need access to the
+       * instance immediately on load, as that state is still null at this point.
+       */
+      onLoad?: (rive: Rive) => void;
     })
   | null;
 
