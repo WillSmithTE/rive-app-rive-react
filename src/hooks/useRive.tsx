@@ -70,6 +70,10 @@ export default function useRive(
   const [canvasElem, setCanvasElem] = useState<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLElement | null>(null);
   const riveRef = useRef<Rive | null>(null);
+  // Tracks the currently mounted canvas so async callbacks (e.g. the Rive
+  // load event) can reliably tell whether the component is still mounted,
+  // rather than relying on a potentially stale closure value of `canvasElem`.
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const [rive, setRive] = useState<Rive | null>(null);
 
@@ -118,6 +122,7 @@ export default function useRive(
         canvasElem.width = 0;
       }
 
+      canvasRef.current = canvas;
       setCanvasElem(canvas);
     },
     []
@@ -144,13 +149,13 @@ export default function useRive(
       r.on(EventType.Load, () => {
         isLoaded = true;
 
-        if (onRiveReady) {
-          onRiveReady(r!);
-        }
-
-        // Check if the component/canvas is mounted before setting state to avoid setState
-        // on an unmounted component in some rare cases
-        if (canvasElem) {
+        // Check the live canvas ref (not the captured closure value) so that a
+        // component unmounted before the load event fires is correctly detected
+        // and its Rive instance is cleaned up instead of leaking a WebGL context.
+        if (canvasRef.current) {
+          if (onRiveReady) {
+            onRiveReady(r!);
+          }
           setRive(r);
         } else {
           // If unmounted, cleanup the rive object immediately
