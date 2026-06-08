@@ -13,6 +13,7 @@ jest.mock('@rive-app/canvas', () => ({
   Layout: jest.fn(),
   Fit: {
     Cover: 'cover',
+    Layout: 'layout',
   },
   Alignment: {
     Center: 'center',
@@ -567,5 +568,96 @@ describe('useRive', () => {
 
     expect(canvasSpy.width).toBe(200);
     expect(canvasSpy.height).toBe(200);
+  });
+
+  it('reflows the artboard when Fit.Layout is used and the layout engine is available', async () => {
+    const params = {
+      src: 'file-src',
+    };
+
+    global.devicePixelRatio = 2;
+
+    const riveMock = {
+      ...baseRiveMock,
+      layout: { fit: rive.Fit.Layout, layoutScaleFactor: 1 },
+    } as unknown as rive.Rive;
+
+    // @ts-ignore
+    mocked(rive.Rive).mockImplementation(() => riveMock);
+
+    const canvasSpy = document.createElement('canvas');
+    const containerSpy = document.createElement('div');
+    jest.spyOn(containerSpy, 'clientWidth', 'get').mockReturnValue(100);
+    jest.spyOn(containerSpy, 'clientHeight', 'get').mockReturnValue(100);
+
+    const { result } = renderHook(() => useRive(params));
+
+    await act(async () => {
+      result.current.setCanvasRef(canvasSpy);
+      result.current.setContainerRef(containerSpy);
+    });
+    await waitFor(() => {
+      expect(result.current.canvas).toBe(canvasSpy);
+    });
+    await act(async () => {
+      controlledRiveloadCb();
+    });
+
+    // artboard dimensions = canvas dimensions / (dpr * layoutScaleFactor)
+    const resizeFactor = global.devicePixelRatio * 1;
+    expect(riveMock.artboardWidth).toBe(canvasSpy.width / resizeFactor);
+    expect(riveMock.artboardHeight).toBe(canvasSpy.height / resizeFactor);
+    expect(Number.isNaN(riveMock.artboardWidth)).toBe(false);
+    expect(riveMock.devicePixelRatioUsed).toBe(global.devicePixelRatio);
+  });
+
+  it('does not set NaN artboard dimensions and warns when Fit.Layout is used without a layout engine (lite runtime)', async () => {
+    const params = {
+      src: 'file-src',
+    };
+
+    global.devicePixelRatio = 2;
+
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const riveMock = {
+      ...baseRiveMock,
+      // `-lite` runtimes strip the layout engine, so `layoutScaleFactor` is missing
+      layout: { fit: rive.Fit.Layout },
+    } as unknown as rive.Rive;
+
+    // @ts-ignore
+    mocked(rive.Rive).mockImplementation(() => riveMock);
+
+    const canvasSpy = document.createElement('canvas');
+    const containerSpy = document.createElement('div');
+    jest.spyOn(containerSpy, 'clientWidth', 'get').mockReturnValue(100);
+    jest.spyOn(containerSpy, 'clientHeight', 'get').mockReturnValue(100);
+
+    const { result } = renderHook(() => useRive(params));
+
+    await act(async () => {
+      result.current.setCanvasRef(canvasSpy);
+      result.current.setContainerRef(containerSpy);
+    });
+    await waitFor(() => {
+      expect(result.current.canvas).toBe(canvasSpy);
+    });
+    await act(async () => {
+      controlledRiveloadCb();
+    });
+    await act(async () => {
+      jest.spyOn(containerSpy, 'clientWidth', 'get').mockReturnValue(500);
+      jest.spyOn(containerSpy, 'clientHeight', 'get').mockReturnValue(500);
+      containerSpy.dispatchEvent(new Event('resize'));
+    });
+
+    expect(riveMock.artboardWidth).toBeUndefined();
+    expect(riveMock.artboardHeight).toBeUndefined();
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining('Fit.Layout')
+    );
+
+    warnSpy.mockRestore();
   });
 });
