@@ -128,6 +128,8 @@ export default function useRive(
       return;
     }
     let isLoaded = rive != null;
+    let isTornDown = false;
+    let isCleanedUp = false;
     let r: Rive | null;
     if (rive == null) {
       const { useOffscreenRenderer } = options;
@@ -144,22 +146,35 @@ export default function useRive(
       r.on(EventType.Load, () => {
         isLoaded = true;
 
+        // If the effect was torn down (e.g. the component unmounted or the
+        // canvas changed) before the file finished loading, clean up the
+        // freshly created Rive instance immediately. Otherwise its WebGL
+        // context would leak, which degrades performance on repeated re-mounts.
+        if (isTornDown) {
+          if (!isCleanedUp) {
+            isCleanedUp = true;
+            if (riveRef.current === r) {
+              riveRef.current = null;
+            }
+            r!.cleanup();
+          }
+          return;
+        }
+
         if (onRiveReady) {
           onRiveReady(r!);
         }
 
-        // Check if the component/canvas is mounted before setting state to avoid setState
-        // on an unmounted component in some rare cases
-        if (canvasElem) {
-          setRive(r);
-        } else {
-          // If unmounted, cleanup the rive object immediately
-          r!.cleanup();
-        }
+        setRive(r);
       });
     }
     return () => {
-      if (!isLoaded) {
+      isTornDown = true;
+      if (!isLoaded && !isCleanedUp) {
+        isCleanedUp = true;
+        if (r && riveRef.current === r) {
+          riveRef.current = null;
+        }
         r?.cleanup();
       }
     };
