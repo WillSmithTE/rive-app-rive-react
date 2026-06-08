@@ -151,6 +151,49 @@ describe('useRive', () => {
     expect(cleanupMock).toBeCalled();
   });
 
+  it('cleans up the rive object if it loads after the component has unmounted', async () => {
+    const params = {
+      src: 'file-src',
+    };
+
+    const cleanupMock = jest.fn();
+
+    const riveMock = {
+      ...baseRiveMock,
+      cleanup: cleanupMock,
+    };
+
+    // @ts-ignore
+    mocked(rive.Rive).mockImplementation(() => riveMock);
+
+    const canvasSpy = document.createElement('canvas');
+    const { result, unmount } = renderHook(() => useRive(params));
+
+    await act(async () => {
+      result.current.setCanvasRef(canvasSpy);
+    });
+    await waitFor(() => {
+      expect(result.current.canvas).toBe(canvasSpy);
+    });
+
+    // Simulate the canvas unmounting before the load event fires.
+    await act(async () => {
+      result.current.setCanvasRef(null);
+    });
+    unmount();
+
+    cleanupMock.mockClear();
+
+    // The asynchronous load now resolves after unmount; the instance should be
+    // cleaned up rather than leaked (e.g. leaking a WebGL context).
+    await act(async () => {
+      controlledRiveloadCb();
+    });
+
+    expect(cleanupMock).toBeCalled();
+    expect(result.current.rive).toBe(null);
+  });
+
   it('sets the bounds with the devicePixelRatio by default', async () => {
     const params = {
       src: 'file-src',
